@@ -40,6 +40,10 @@ int main(int argc, char *argv[])
 
     QApplication a(argc, argv);
 
+#ifdef Q_OS_WIN
+    QDir::setCurrent(QCoreApplication::applicationDirPath());
+#endif
+
 #ifdef Q_OS_ANDROID
     keepScreenOn();
 #endif
