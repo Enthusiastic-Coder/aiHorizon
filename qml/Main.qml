@@ -206,7 +206,7 @@ ApplicationWindow {
 
             Label {
                 width: whatsNew.availableWidth
-                text: app.releaseNotes
+                text: "# " + app.title + " " + Qt.application.version + "\n\n" + app.releaseNotes
                 textFormat: Text.MarkdownText
                 font.pixelSize: 15
                 wrapMode: Text.Wrap

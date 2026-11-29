@@ -1,5 +1,13 @@
 cmake_minimum_required(VERSION 3.22)
-project(AIHorizon VERSION 1.4.0 LANGUAGES CXX)
+project(AIHorizon LANGUAGES CXX)
+
+set(app_manifest "${CMAKE_CURRENT_SOURCE_DIR}/android/AndroidManifest.xml")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${app_manifest}")
+file(READ "${app_manifest}" manifest_contents)
+if(NOT manifest_contents MATCHES "android:versionName=\"([^\"]+)\"")
+    message(FATAL_ERROR "Set android:versionName in android/AndroidManifest.xml.")
+endif()
+set(app_version "${CMAKE_MATCH_1}")
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -143,7 +151,7 @@ qt_add_qml_module(AIHorizon
 )
 
 set_target_properties(AIHorizon PROPERTIES AUTORCC ON)
-target_compile_definitions(AIHorizon PRIVATE AIHORIZON_VERSION="${PROJECT_VERSION}")
+set_property(SOURCE main.cpp APPEND PROPERTY COMPILE_DEFINITIONS AIHORIZON_VERSION="${app_version}")
 target_include_directories(AIHorizon PRIVATE
     "${PROJECT_SOURCE_DIR}"
     "${PROJECT_SOURCE_DIR}/sdk/include"

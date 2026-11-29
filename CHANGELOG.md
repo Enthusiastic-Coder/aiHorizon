@@ -1,5 +1,3 @@
-# AIHorizon 1.4.0
-
 - **Touch-friendly interface.** The horizon, diagnostics, and release notes use a Qt Quick interface that adapts to portrait and landscape screens.
 - **Windows manual mode.** Use the arrow keys to adjust pitch and bank. On Android, the horizon follows the device’s sensors.
 
