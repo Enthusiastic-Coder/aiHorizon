@@ -1,0 +1,5 @@
+<RCC>
+    <qresource prefix="/release-notes">
+        <file>CHANGELOG.md</file>
+    </qresource>
+</RCC>

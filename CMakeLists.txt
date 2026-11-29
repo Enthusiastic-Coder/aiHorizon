@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(AIHorizon LANGUAGES CXX)
+project(AIHorizon VERSION 1.4.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -10,28 +10,26 @@ elseif(NOT WIN32 OR NOT MSVC OR NOT CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL 
     message(FATAL_ERROR "Use a Qt for Android kit or Qt for Windows MSVC x64.")
 endif()
 
-find_package(Qt6 6.11 REQUIRED COMPONENTS Core Gui Widgets Sensors OpenGL OpenGLWidgets Network)
-qt_standard_project_setup()
+find_package(Qt6 6.11 REQUIRED COMPONENTS Core Gui Network OpenGL Qml Quick QuickControls2 Sensors)
+qt_standard_project_setup(REQUIRES 6.8)
 qt_policy(SET QTP0002 NEW)
 
 qt_add_executable(AIHorizon MANUAL_FINALIZATION
     main.cpp
-    openglwindow.cpp
+    HorizonAttitude.cpp
+    HorizonAttitude.h
+    HorizonRenderer.cpp
     camera.cpp
     vector3d.cpp
     shader.cpp
     matrices.cpp
     openglcontextTest.cpp
-    openglwindow.h
     meshData.h
     camera.h
     vector3d.h
     shader.h
     matrices.h
     openglcontextTest.h
-    MainWindow.ui
-    QTopWindow.h
-    QTopWindow.cpp
     sdk/source/action/Action.cpp
     sdk/source/action/ActionGroup.cpp
     sdk/source/action/Menu.cpp
@@ -134,9 +132,18 @@ qt_add_executable(AIHorizon MANUAL_FINALIZATION
     sdk/include/jibbs/win/openglhwnd.h
     AndroidAssetsTransfer.inl
     extra.qrc
+    release-notes.qrc
+)
+
+set_source_files_properties(qml/Main.qml PROPERTIES QT_RESOURCE_ALIAS Main.qml)
+qt_add_qml_module(AIHorizon
+    URI AIHorizon
+    QML_FILES qml/Main.qml
+    SOURCES HorizonView.cpp HorizonView.h
 )
 
 set_target_properties(AIHorizon PROPERTIES AUTORCC ON)
+target_compile_definitions(AIHorizon PRIVATE AIHORIZON_VERSION="${PROJECT_VERSION}")
 target_include_directories(AIHorizon PRIVATE
     "${PROJECT_SOURCE_DIR}"
     "${PROJECT_SOURCE_DIR}/sdk/include"
@@ -144,7 +151,7 @@ target_include_directories(AIHorizon PRIVATE
     "${PROJECT_SOURCE_DIR}/assimp2/include"
 )
 target_link_libraries(AIHorizon PRIVATE
-    Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Sensors Qt6::OpenGL Qt6::OpenGLWidgets Qt6::Network
+    Qt6::Core Qt6::Gui Qt6::Network Qt6::OpenGL Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Sensors
 )
 
 include(cmake/RuntimeAssets.cmake)
