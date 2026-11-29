@@ -155,3 +155,12 @@ else()
 endif()
 
 qt_finalize_target(AIHorizon)
+
+if(NOT ANDROID)
+    include(CTest)
+    if(BUILD_TESTING)
+        add_executable(HorizonAttitudeTest tests/HorizonAttitudeTest.cpp HorizonAttitude.cpp)
+        target_include_directories(HorizonAttitudeTest PRIVATE "${PROJECT_SOURCE_DIR}")
+        add_test(NAME HorizonAttitude COMMAND HorizonAttitudeTest)
+    endif()
+endif()
