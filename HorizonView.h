@@ -4,6 +4,7 @@
 
 #include <QAccelerometer>
 #include <QCompass>
+#include <QElapsedTimer>
 #include <QGyroscope>
 #include <QMagnetometer>
 #include <QPressureSensor>
@@ -55,6 +56,8 @@ private:
     QStringList _assetMessages;
 
     QTimer _sensorTimeout;
+    QTimer _headingTimeout;
+    QElapsedTimer _headingClock;
     HorizonAttitude _attitude;
     AngleFilter _headingFilter;
     QAccelerometer _accelerometer;

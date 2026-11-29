@@ -37,6 +37,13 @@ HorizonView::HorizonView(QQuickItem* parent) : QQuickFramebufferObject(parent)
     connect(&_sensorTimeout, &QTimer::timeout, this, &HorizonView::handleSensorTimeout);
     connect(&_accelerometer, &QSensor::readingChanged, this, &HorizonView::updateAttitude);
     connect(&_compassSensor, &QSensor::readingChanged, this, &HorizonView::updateHeading);
+    _headingTimeout.setSingleShot(true);
+    _headingTimeout.setInterval(2000);
+    connect(&_headingTimeout, &QTimer::timeout, this, [this] {
+        _hasHeading = false;
+        _headingFilter.reset();
+        emit readingsChanged();
+    });
 
     if (_accelerometer.connectToBackend()) {
         if (_accelerometer.isFeatureSupported(QSensor::AccelerationMode))
@@ -131,9 +138,12 @@ void HorizonView::updateHeading()
 {
     const auto* reading = _compassSensor.reading();
     if (reading && std::isfinite(reading->azimuth())) {
-        _heading = _headingFilter.update(reading->azimuth(), reading->timestamp());
+        // Qt's Android compass backend leaves the reading timestamp unset.
+        const auto receivedAt = _headingClock.nsecsElapsed() / 1000;
+        _heading = _headingFilter.update(reading->azimuth(), receivedAt);
         _hasHeading = true;
-        refresh();
+        _headingTimeout.start();
+        emit readingsChanged();
     }
 }
 
@@ -146,6 +156,9 @@ void HorizonView::setDiagnosticsVisible(bool visible)
 #ifdef Q_OS_ANDROID
     _hasHeading = false;
     _headingFilter.reset();
+    _headingTimeout.stop();
+    if (visible)
+        _headingClock.start();
     QSensor* sensors[] = {&_rotationSensor, &_pressureSensor, &_gyroSensor,
                          &_magSensor, &_compassSensor};
     for (QSensor* sensor : sensors)
@@ -192,10 +205,14 @@ QStringList HorizonView::diagnostics() const
         if (const auto* reading = currentReading(_magSensor))
             appendAxes(tr("Magnetic field: %1, %2, %3 µT"), reading->x() * 1e6,
                        reading->y() * 1e6, reading->z() * 1e6);
-        if (_hasHeading) {
+#ifdef Q_OS_ANDROID
+        if (_hasHeading && _compassSensor.isActive()) {
             const float azimuth = _heading < 0 ? _heading + 360.0f : _heading;
-            lines << tr("Heading: %1°").arg(azimuth, 0, 'f', 1);
+            lines << tr("Magnetic heading: %1°").arg(azimuth, 0, 'f', 1);
+        } else {
+            lines << tr("Magnetic heading unavailable");
         }
+#endif
         lines << _assetMessages;
     }
 
