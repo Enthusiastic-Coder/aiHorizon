@@ -94,7 +94,10 @@ ApplicationWindow {
 
     HorizonView {
         id: horizon
-        anchors.fill: parent
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: compassTape.visible ? compassTape.top : parent.bottom
         focus: true
         Accessible.name: qsTr("Artificial horizon")
     }
@@ -103,7 +106,7 @@ ApplicationWindow {
         id: statusPanel
         visible: horizon.status.length > 0
         anchors.horizontalCenter: parent.horizontalCenter
-        anchors.bottom: parent.bottom
+        anchors.bottom: compassTape.visible ? compassTape.top : parent.bottom
         anchors.bottomMargin: 16
         width: Math.min(statusLabel.implicitWidth + 28, parent.width - 32)
         height: statusLabel.implicitHeight + 18
@@ -122,6 +125,18 @@ ApplicationWindow {
         }
     }
 
+    CompassTape {
+        id: compassTape
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 10
+        width: Math.min(640, parent.width - 24)
+        heading: horizon.magneticHeading
+        available: horizon.headingAvailable
+        held: horizon.headingHeld
+        manual: Qt.platform.os === "windows"
+    }
+
     Pane {
         id: diagnosticsPanel
         visible: horizon.diagnosticsVisible
@@ -131,7 +146,7 @@ ApplicationWindow {
         anchors.margins: 12
         width: Math.min(340, parent.width - 24)
         height: Math.min(diagnosticsColumn.implicitHeight + 2 * padding,
-                         Math.max(0, parent.height - 24 - (statusPanel.visible ? statusPanel.height + 16 : 0)))
+                         Math.max(0, horizon.height - 24 - (statusPanel.visible ? statusPanel.height + 16 : 0)))
         background: Rectangle {
             radius: 12
             color: "#ed172130"

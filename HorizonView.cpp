@@ -36,12 +36,16 @@ HorizonView::HorizonView(QQuickItem* parent) : QQuickFramebufferObject(parent)
     _sensorTimeout.setInterval(1500);
     connect(&_sensorTimeout, &QTimer::timeout, this, &HorizonView::handleSensorTimeout);
     connect(&_accelerometer, &QSensor::readingChanged, this, &HorizonView::updateAttitude);
-    connect(&_compassSensor, &QSensor::readingChanged, this, &HorizonView::updateHeading);
-    _headingTimeout.setSingleShot(true);
-    _headingTimeout.setInterval(2000);
-    connect(&_headingTimeout, &QTimer::timeout, this, [this] {
-        _hasHeading = false;
-        _headingFilter.reset();
+    _headingClock.start();
+    _magneticTimeout.setSingleShot(true);
+    _magneticTimeout.setInterval(2000);
+    connect(&_magneticTimeout, &QTimer::timeout, this, [this] {
+        updateHeading();
+        emit readingsChanged();
+    });
+    connect(&_magSensor, &QSensor::readingChanged, this, [this] {
+        _magneticTimeout.start();
+        updateHeading();
         emit readingsChanged();
     });
 
@@ -55,7 +59,8 @@ HorizonView::HorizonView(QQuickItem* parent) : QQuickFramebufferObject(parent)
             handleSensorTimeout();
     }
 
-    QSensor* diagnosticSensors[] = {&_rotationSensor, &_pressureSensor, &_gyroSensor, &_magSensor};
+    _magSensor.start();
+    QSensor* diagnosticSensors[] = {&_rotationSensor, &_pressureSensor, &_gyroSensor};
     for (QSensor* sensor : diagnosticSensors)
         connect(sensor, &QSensor::readingChanged, this, &HorizonView::readingsChanged);
 #else
@@ -79,10 +84,28 @@ float HorizonView::bank() const
     return _manual ? _manualBank : _attitude.bank();
 }
 
+float HorizonView::magneticHeading() const
+{
+#ifdef Q_OS_WIN
+    return _manualHeading;
+#else
+    return _heading.degrees();
+#endif
+}
+
+bool HorizonView::headingAvailable() const
+{
+#ifdef Q_OS_WIN
+    return true;
+#else
+    return _heading.status() != MagneticHeading::Status::Unavailable;
+#endif
+}
+
 QString HorizonView::status() const
 {
 #ifdef Q_OS_WIN
-    return tr("Manual mode · Use the arrow keys to adjust pitch and bank");
+    return tr("Manual mode · Arrow keys for pitch and bank · Z/X for heading");
 #else
     if (_manual)
         return tr("Manual attitude");
@@ -117,6 +140,7 @@ void HorizonView::updateAttitude()
         _hasAttitude = true;
         _manual = false;
         _sensorTimeout.start();
+        updateHeading();
         refresh();
     }
 }
@@ -125,6 +149,7 @@ void HorizonView::handleSensorTimeout()
 {
     _hasAttitude = false;
     _attitude.reset();
+    updateHeading();
     if (_accelerometer.accelerationMode() == QAccelerometer::Gravity) {
         _accelerometer.stop();
         _accelerometer.setAccelerationMode(QAccelerometer::Combined);
@@ -136,15 +161,19 @@ void HorizonView::handleSensorTimeout()
 
 void HorizonView::updateHeading()
 {
-    const auto* reading = _compassSensor.reading();
-    if (reading && std::isfinite(reading->azimuth())) {
-        // Qt's Android compass backend leaves the reading timestamp unset.
-        const auto receivedAt = _headingClock.nsecsElapsed() / 1000;
-        _heading = _headingFilter.update(reading->azimuth(), receivedAt);
-        _hasHeading = true;
-        _headingTimeout.start();
-        emit readingsChanged();
+    const auto previousStatus = _heading.status();
+    const float previousDegrees = _heading.degrees();
+    const auto* gravity = _accelerometer.reading();
+    const auto* field = _magSensor.reading();
+    if (_hasAttitude && _magneticTimeout.isActive() && _magSensor.isActive() && gravity && field) {
+        _heading.update({float(gravity->x()), float(gravity->y()), float(gravity->z())},
+                        {float(field->x()), float(field->y()), float(field->z())},
+                        _headingClock.nsecsElapsed() / 1000);
+    } else {
+        _heading.reset();
     }
+    if (previousStatus != _heading.status() || previousDegrees != _heading.degrees())
+        emit headingChanged();
 }
 
 void HorizonView::setDiagnosticsVisible(bool visible)
@@ -154,13 +183,7 @@ void HorizonView::setDiagnosticsVisible(bool visible)
 
     _diagnosticsVisible = visible;
 #ifdef Q_OS_ANDROID
-    _hasHeading = false;
-    _headingFilter.reset();
-    _headingTimeout.stop();
-    if (visible)
-        _headingClock.start();
-    QSensor* sensors[] = {&_rotationSensor, &_pressureSensor, &_gyroSensor,
-                         &_magSensor, &_compassSensor};
+    QSensor* sensors[] = {&_rotationSensor, &_pressureSensor, &_gyroSensor};
     for (QSensor* sensor : sensors)
         sensor->setActive(visible);
 #endif
@@ -205,10 +228,12 @@ QStringList HorizonView::diagnostics() const
         if (const auto* reading = currentReading(_magSensor))
             appendAxes(tr("Magnetic field: %1, %2, %3 µT"), reading->x() * 1e6,
                        reading->y() * 1e6, reading->z() * 1e6);
-#ifdef Q_OS_ANDROID
-        if (_hasHeading && _compassSensor.isActive()) {
-            const float azimuth = _heading < 0 ? _heading + 360.0f : _heading;
-            lines << tr("Magnetic heading: %1°").arg(azimuth, 0, 'f', 1);
+#ifdef Q_OS_WIN
+        lines << tr("Manual heading: %1°").arg(magneticHeading(), 0, 'f', 0);
+#else
+        if (headingAvailable()) {
+            lines << (headingHeld() ? tr("Magnetic heading held: %1°") : tr("Magnetic heading: %1°"))
+                         .arg((std::lround(magneticHeading() * 10) % 3600) / 10.0, 0, 'f', 1);
         } else {
             lines << tr("Magnetic heading unavailable");
         }
@@ -231,6 +256,15 @@ void HorizonView::keyPressEvent(QKeyEvent* event)
     _manualPitch = pitch;
     _manualBank = bank;
     switch (event->key()) {
+#ifdef Q_OS_WIN
+    case Qt::Key_Z:
+    case Qt::Key_X:
+        _manualHeading = std::fmod(_manualHeading + (event->key() == Qt::Key_Z ? 355.0f : 5.0f), 360.0f);
+        emit headingChanged();
+        emit readingsChanged();
+        event->accept();
+        return;
+#endif
     case Qt::Key_Left:
         _manualBank = std::remainder(bank + 5.0f, 360.0f);
         break;

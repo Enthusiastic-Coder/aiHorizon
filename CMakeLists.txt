@@ -144,9 +144,10 @@ qt_add_executable(AIHorizon MANUAL_FINALIZATION
 )
 
 set_source_files_properties(qml/Main.qml PROPERTIES QT_RESOURCE_ALIAS Main.qml)
+set_source_files_properties(qml/CompassTape.qml PROPERTIES QT_RESOURCE_ALIAS CompassTape.qml)
 qt_add_qml_module(AIHorizon
     URI AIHorizon
-    QML_FILES qml/Main.qml
+    QML_FILES qml/Main.qml qml/CompassTape.qml
     SOURCES HorizonView.cpp HorizonView.h
 )
 
