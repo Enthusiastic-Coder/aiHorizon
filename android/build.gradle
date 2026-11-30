@@ -17,6 +17,16 @@ repositories {
 
 apply plugin: qtGradlePluginType
 
+// Read the version from the app's source manifest even if Qt stages an older copy.
+def sourceManifest = layout.projectDirectory.file('@AIHORIZON_SOURCE_MANIFEST@')
+def releaseManifest = new groovy.xml.XmlSlurper().parseText(providers.fileContents(sourceManifest).asText.get())
+releaseManifest.declareNamespace(android: 'http://schemas.android.com/apk/res/android')
+def sourceVersionCode = releaseManifest.'@android:versionCode'.text().trim()
+def sourceVersionName = releaseManifest.'@android:versionName'.text().trim()
+if (!sourceVersionCode.isInteger() || sourceVersionCode.toInteger() <= 0 || sourceVersionName.isEmpty()) {
+    throw new GradleException("Set a positive android:versionCode and a non-empty android:versionName in ${sourceManifest.asFile}.")
+}
+
 dependencies {
     implementation fileTree(dir: 'libs', include: ['*.jar', '*.aar'])
     implementation 'com.google.android.play:asset-delivery:2.2.2'
@@ -84,6 +94,8 @@ android {
     }
 
     defaultConfig {
+        versionCode sourceVersionCode.toInteger()
+        versionName sourceVersionName
         resConfig "en"
         minSdkVersion qtMinSdkVersion
         targetSdkVersion 36

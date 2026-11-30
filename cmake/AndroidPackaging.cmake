@@ -10,7 +10,7 @@ foreach(abi IN LISTS package_abis)
 endforeach()
 
 set(template_files
-    AndroidManifest.xml build.gradle settings.gradle gradle.properties gradlew gradlew.bat
+    AndroidManifest.xml settings.gradle gradle.properties gradlew gradlew.bat
     main/build.gradle patch/build.gradle extra/build.gradle
 )
 foreach(directory IN ITEMS gradle res src)
@@ -21,6 +21,10 @@ endforeach()
 foreach(file IN LISTS template_files)
     configure_file("${PROJECT_SOURCE_DIR}/android/${file}" "${package_source}/${file}" COPYONLY)
 endforeach()
+
+# Qt Creator and androiddeployqt can reuse different Gradle build directories.
+string(REPLACE "'" "\\'" AIHORIZON_SOURCE_MANIFEST "${app_manifest}")
+configure_file("${PROJECT_SOURCE_DIR}/android/build.gradle" "${package_source}/build.gradle" @ONLY)
 
 set_target_properties(AIHorizon PROPERTIES
     QT_ANDROID_PACKAGE_SOURCE_DIR "${package_source}"
