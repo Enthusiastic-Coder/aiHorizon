@@ -48,5 +48,35 @@ int main()
     expect(step > 0 && step < 20, "Filter smooths a step without overshooting");
     expect(near(filter.update(30, 900000), 30), "Filter reseeds after a long pause");
     expect(near(filter.update(5, 1000), 5), "Filter reseeds when timestamps restart");
+
+    MagneticHeading heading;
+    using Status = MagneticHeading::Status;
+    heading.update({0, 9.8f, 0}, {0, -20e-6f, -40e-6f}, 1000000);
+    expect(heading.status() == Status::Live && near(heading.degrees(), 0),
+           "Facing north with the phone upright");
+    heading.update({0, 9.8f, 0}, {-40e-6f, -20e-6f, 0}, 2000000);
+    expect(heading.status() == Status::Live && near(heading.degrees(), 90),
+           "Facing east with the phone upright");
+    heading.update({0, 8.487f, -4.9f}, {0, -37.32e-6f, -24.64e-6f}, 3000000);
+    expect(heading.status() == Status::Live && near(heading.degrees(), 0),
+           "Facing north with 30 degrees of upward pitch");
+    heading.update({8.487f, 0, -4.9f}, {-37.32e-6f, 0, -24.64e-6f}, 4000000);
+    expect(heading.status() == Status::Live && near(heading.degrees(), 0),
+           "Banking the pitched phone leaves heading unchanged");
+    heading.update({0, 9.8f, 0}, {40e-6f, -20e-6f, 0}, 5000000);
+    expect(heading.status() == Status::Live && near(heading.degrees(), 270),
+           "Facing west with the phone upright");
+    heading.update({0, 0, -9.8f}, {0, 40e-6f, 20e-6f}, 5100000);
+    expect(heading.status() == Status::Held && near(heading.degrees(), 270),
+           "Pointing straight up holds the last heading");
+    heading.update({0, 0.8f, -9.8f}, {0, 40e-6f, 20e-6f}, 5200000);
+    expect(heading.status() == Status::Held, "Small motion near vertical keeps heading held");
+    heading.update({0, 9.8f, 0}, {0, 0, 40e-6f}, 5300000);
+    expect(heading.status() == Status::Live && near(heading.degrees(), 180),
+           "Facing south restores live heading");
+    heading.update({0, 9.8f, 0}, {0, 40e-6f, 0}, 5400000);
+    expect(heading.status() == Status::Unavailable, "Magnetic field parallel to gravity is unusable");
+    heading.update({0, 0, 9.8f}, {0, 40e-6f, 20e-6f}, 5500000);
+    expect(heading.status() == Status::Unavailable, "Straight down before a valid heading stays unavailable");
     return failures == 0 ? 0 : 1;
 }

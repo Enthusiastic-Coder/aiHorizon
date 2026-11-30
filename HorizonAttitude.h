@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <array>
 #include <optional>
 
 class AngleFilter
@@ -31,4 +32,22 @@ private:
     float _pitch = 0.0f;
     float _bank = 0.0f;
     bool _bankAvailable = false;
+};
+
+class MagneticHeading
+{
+public:
+    enum class Status { Unavailable, Live, Held };
+
+    void update(const std::array<float, 3>& gravity, const std::array<float, 3>& magneticField,
+                std::uint64_t timestamp);
+    void reset();
+
+    Status status() const { return _status; }
+    float degrees() const { return _degrees; }
+
+private:
+    AngleFilter _filter;
+    Status _status = Status::Unavailable;
+    float _degrees = 0.0f;
 };
