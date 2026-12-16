@@ -1,4 +1,4 @@
-- **More Apps.** Open **More Apps** in the top-right menu to find **ADSB Flight Tracker Lite** for live aircraft traffic in 2D and 3D, and **ADSB Flight Tracker** for detailed 3D aircraft, airline liveries, and cockpit views. Select either app to open its Google Play listing.
+- **More Apps.** Open **More Apps** in the top-right menu to find **ADSB Flight Tracker Lite** for live aircraft traffic in 2D and 3D, **ADSB Flight Tracker** for detailed 3D aircraft, airline liveries, and cockpit views, and **London TFL Tracker** for London bus and train tracking and stop arrivals. Select an app to open its Google Play listing.
 - **Touch-friendly interface.** The horizon, diagnostics, and release notes use a Qt Quick interface that adapts to portrait and landscape screens.
 - **Windows manual mode.** Use the arrow keys to adjust pitch and bank, and **Z** and **X** to turn the heading left or right. On Android, the horizon follows the device’s sensors.
 
