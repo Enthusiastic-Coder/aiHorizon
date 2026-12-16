@@ -151,6 +151,12 @@ ApplicationWindow {
                         imageSource: "qrc:/icons/adsb-full.png"
                         storeUrl: "https://play.google.com/store/apps/details?id=com.enthusiasticcoder.adsbflightmonitor"
                     }
+                    StoreMenuItem {
+                        text: qsTr("London TFL Tracker")
+                        description: qsTr("Track London buses and trains on a map and check stop arrivals.")
+                        imageSource: "qrc:/icons/tfl-tracker.png"
+                        storeUrl: "https://play.google.com/store/apps/details?id=com.enthusiasticcoder.tfltracker"
+                    }
                 }
             }
         }
