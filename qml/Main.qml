@@ -25,6 +25,48 @@ ApplicationWindow {
     palette.highlight: "#62c7e3"
     palette.highlightedText: "#0e141f"
 
+    component StoreMenuItem: MenuItem {
+        id: listing
+        required property string description
+        required property url imageSource
+        required property url storeUrl
+
+        padding: 10
+        Accessible.description: description
+        onTriggered: Qt.openUrlExternally(storeUrl)
+
+        contentItem: RowLayout {
+            spacing: 10
+
+            Image {
+                source: listing.imageSource
+                Layout.preferredWidth: 40
+                Layout.preferredHeight: 40
+                fillMode: Image.PreserveAspectFit
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 3
+
+                Label {
+                    Layout.fillWidth: true
+                    text: listing.text
+                    font.pixelSize: 15
+                    font.bold: true
+                    wrapMode: Text.Wrap
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    text: listing.description
+                    font.pixelSize: 13
+                    wrapMode: Text.Wrap
+                }
+            }
+        }
+    }
+
     Settings {
         id: preferences
         category: "releaseNotes"
@@ -63,6 +105,7 @@ ApplicationWindow {
 
                 Menu {
                     id: options
+                    width: Math.min(340, app.width - 24)
                     x: optionsButton.width - width
                     y: optionsButton.height
 
@@ -86,6 +129,27 @@ ApplicationWindow {
                         implicitHeight: 48
                         font.pixelSize: 15
                         onTriggered: Qt.openUrlExternally("https://enthusiastic-coder.github.io/app-policies/")
+                    }
+                    MenuSeparator {
+                        implicitHeight: 30
+                        contentItem: Label {
+                            text: qsTr("More Apps")
+                            leftPadding: 10
+                            verticalAlignment: Text.AlignVCenter
+                            font.bold: true
+                        }
+                    }
+                    StoreMenuItem {
+                        text: qsTr("ADSB Flight Tracker Lite")
+                        description: qsTr("Explore live aircraft traffic in 2D and immersive 3D.")
+                        imageSource: "qrc:/icons/adsb-lite.png"
+                        storeUrl: "https://play.google.com/store/apps/details?id=com.enthusiasticcoder.adsbflightmonitorlite"
+                    }
+                    StoreMenuItem {
+                        text: qsTr("ADSB Flight Tracker")
+                        description: qsTr("Explore live aviation traffic with detailed 3D aircraft, airline liveries and cockpit views.")
+                        imageSource: "qrc:/icons/adsb-full.png"
+                        storeUrl: "https://play.google.com/store/apps/details?id=com.enthusiasticcoder.adsbflightmonitor"
                     }
                 }
             }

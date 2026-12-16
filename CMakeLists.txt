@@ -152,6 +152,10 @@ qt_add_qml_module(AIHorizon
 )
 
 set_target_properties(AIHorizon PROPERTIES AUTORCC ON)
+qt_add_resources(AIHorizon more_apps_icons
+    PREFIX "/"
+    FILES icons/adsb-lite.png icons/adsb-full.png
+)
 set_property(SOURCE main.cpp APPEND PROPERTY COMPILE_DEFINITIONS AIHORIZON_VERSION="${app_version}")
 target_include_directories(AIHorizon PRIVATE
     "${PROJECT_SOURCE_DIR}"
