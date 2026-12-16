@@ -35,6 +35,10 @@ ApplicationWindow {
         Accessible.description: description
         onTriggered: Qt.openUrlExternally(storeUrl)
 
+        background: Rectangle {
+            color: listing.down ? "#3d5b74" : listing.highlighted ? "#2b455d" : "transparent"
+        }
+
         contentItem: RowLayout {
             spacing: 10
 
