@@ -176,6 +176,13 @@ ApplicationWindow {
         Accessible.name: qsTr("Artificial horizon")
     }
 
+    Shortcut {
+        sequence: "F6"
+        enabled: Qt.platform.os === "windows" && !options.visible && !whatsNew.visible
+        autoRepeat: false
+        onActivated: horizon.toggleMotionReplay()
+    }
+
     Rectangle {
         id: statusPanel
         visible: horizon.status.length > 0
@@ -191,7 +198,8 @@ ApplicationWindow {
             id: statusLabel
             anchors.fill: parent
             anchors.margins: 9
-            text: horizon.status
+            text: horizon.replayTiming.length > 0
+                  ? horizon.status + "\n" + horizon.replayTiming : horizon.status
             font.pixelSize: 14
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter

@@ -8,6 +8,7 @@
 #include <jibbs/android/assetpack.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 
 HorizonView::HorizonView(QQuickItem* parent) : QQuickFramebufferObject(parent)
@@ -65,11 +66,23 @@ HorizonView::HorizonView(QQuickItem* parent) : QQuickFramebufferObject(parent)
         connect(sensor, &QSensor::readingChanged, this, &HorizonView::readingsChanged);
 #else
     _manual = true;
+#ifdef Q_OS_WIN
+    _replayTimer.setTimerType(Qt::PreciseTimer);
+    _replayTimer.setInterval(20);
+    connect(&_replayTimer, &QTimer::timeout, this, &HorizonView::replayStep);
+    connect(this, &QQuickItem::windowChanged, this, [this](QQuickWindow*) {
+        if (_replayTimer.isActive())
+            stopMotionReplay();
+    });
+#endif
 #endif
 }
 
 HorizonView::~HorizonView()
 {
+#ifdef Q_OS_WIN
+    disconnect(_replayFrameConnection);
+#endif
     for (const auto& pack : _packs)
         QResource::unregisterResource(reinterpret_cast<const uchar*>(pack.data.constData()), pack.root);
 }
@@ -105,7 +118,9 @@ bool HorizonView::headingAvailable() const
 QString HorizonView::status() const
 {
 #ifdef Q_OS_WIN
-    return tr("Manual mode · Arrow keys for pitch and bank · Z/X for heading");
+    if (_replayTimer.isActive())
+        return tr("Motion replay · F6 to stop");
+    return tr("Manual mode · Arrow keys for pitch and bank · Z/X for heading · F6 for replay");
 #else
     if (_manual)
         return tr("Manual attitude");
@@ -133,16 +148,130 @@ void HorizonView::updateAttitude()
     const int rotation = display ? display->angleBetween(display->orientation(),
                                                           display->nativeOrientation()) : 0;
     const auto timestamp = reading->timestamp();
-    if (_attitude.update(reading->x(), reading->y(), reading->z(), timestamp, rotation)) {
-        _sampleIntervalUs = _hasAttitude && timestamp > _lastSampleTimestamp
-                                ? timestamp - _lastSampleTimestamp : 0;
-        _lastSampleTimestamp = timestamp;
-        _hasAttitude = true;
-        _manual = false;
+    if (acceptAttitudeSample(reading->x(), reading->y(), reading->z(), timestamp, rotation)) {
         _sensorTimeout.start();
         updateHeading();
         refresh();
     }
+}
+
+bool HorizonView::acceptAttitudeSample(float x, float y, float z, quint64 timestamp, int rotation)
+{
+    if (!_attitude.update(x, y, z, timestamp, rotation))
+        return false;
+
+    _sampleIntervalUs = _hasAttitude && timestamp > _lastSampleTimestamp
+                            ? timestamp - _lastSampleTimestamp : 0;
+    _lastSampleTimestamp = timestamp;
+    _hasAttitude = true;
+    _manual = false;
+    return true;
+}
+
+#ifdef Q_OS_WIN
+namespace {
+qint64 monotonicNanoseconds()
+{
+    using namespace std::chrono;
+    return duration_cast<nanoseconds>(steady_clock::now().time_since_epoch()).count();
+}
+}
+
+void HorizonView::ReplayTiming::record(qint64 timestamp)
+{
+    if (previous > 0 && timestamp > previous) {
+        const qint64 interval = timestamp - previous;
+        total += interval;
+        longest = std::max(longest, interval);
+        ++count;
+    }
+    previous = timestamp;
+}
+
+void HorizonView::replayStep()
+{
+    const qint64 now = monotonicNanoseconds();
+    const double seconds = (now - _replayStart) / 1e9;
+    if (seconds >= 8.0) {
+        stopMotionReplay();
+        return;
+    }
+
+    const auto ramp = [](double value) {
+        const double t = std::clamp(value, 0.0, 1.0);
+        return t * t * (3.0 - 2.0 * t);
+    };
+    // Bank slowly, pitch quickly, hold, then return to level.
+    const double bank = 0.65 * (ramp(seconds / 3.0) - ramp((seconds - 5.5) / 2.0));
+    const double pitch = 0.35 * (ramp((seconds - 3.0) / 0.35) - ramp((seconds - 5.5) / 1.5));
+    const double horizontal = 9.81 * std::cos(pitch);
+    acceptAttitudeSample(float(horizontal * std::sin(bank)), float(horizontal * std::cos(bank)),
+                         float(9.81 * std::sin(pitch)), (now - _replayStart) / 1000, 0);
+    _replaySamples.record(now);
+    if (now - _lastTimingReport >= 250000000) {
+        _lastTimingReport = now;
+        emit replayTimingChanged();
+    }
+    refresh();
+}
+
+void HorizonView::stopMotionReplay()
+{
+    _replayTimer.stop();
+    disconnect(_replayFrameConnection);
+    _hasAttitude = false;
+    _manual = true;
+    _attitude.reset();
+    emit replayTimingChanged();
+    refresh();
+}
+#endif
+
+void HorizonView::toggleMotionReplay()
+{
+#ifdef Q_OS_WIN
+    if (_replayTimer.isActive()) {
+        stopMotionReplay();
+        return;
+    }
+    if (!window())
+        return;
+
+    _attitude.reset();
+    _hasAttitude = false;
+    _replaySamples = {};
+    _replayFrames = {};
+    _replayStart = _lastTimingReport = monotonicNanoseconds();
+    const qint64 startedAt = _replayStart;
+    // Capture the swap time on the render thread before queuing it to the GUI thread.
+    _replayFrameConnection = connect(window(), &QQuickWindow::frameSwapped, this, [this, startedAt] {
+        const qint64 timestamp = monotonicNanoseconds();
+        QMetaObject::invokeMethod(this, [this, startedAt, timestamp] {
+            if (_replayTimer.isActive() && _replayStart == startedAt)
+                _replayFrames.record(timestamp);
+        }, Qt::QueuedConnection);
+    }, Qt::DirectConnection);
+    _replayTimer.start();
+    replayStep();
+    emit replayTimingChanged();
+#endif
+}
+
+QString HorizonView::replayTiming() const
+{
+#ifdef Q_OS_WIN
+    if (_replayStart > 0) {
+        const auto timing = [this](const ReplayTiming& values) {
+            return values.count ? tr("%1 ms avg · %2 ms max")
+                                      .arg(values.total / (values.count * 1e6), 0, 'f', 1)
+                                      .arg(values.longest / 1e6, 0, 'f', 1)
+                                : tr("Waiting for intervals");
+        };
+        return tr("Samples (20 ms target)   %1\nFrame swaps   %2")
+            .arg(timing(_replaySamples), timing(_replayFrames));
+    }
+#endif
+    return {};
 }
 
 void HorizonView::handleSensorTimeout()
@@ -206,10 +335,9 @@ QStringList HorizonView::diagnostics() const
         const auto appendAxes = [&lines](const QString& label, double x, double y, double z) {
             lines << label.arg(x, 0, 'f', 1).arg(y, 0, 'f', 1).arg(z, 0, 'f', 1);
         };
-        if (_hasAttitude) {
+        if (const auto* reading = _hasAttitude ? _accelerometer.reading() : nullptr) {
             lines << (_accelerometer.accelerationMode() == QAccelerometer::Gravity
                           ? tr("Source: gravity sensor") : tr("Source: accelerometer"));
-            const auto* reading = _accelerometer.reading();
             appendAxes(tr("Acceleration: %1, %2, %3 m/s²"), reading->x(), reading->y(), reading->z());
             if (_sampleIntervalUs > 0)
                 lines << tr("Sample interval: %1 ms").arg(_sampleIntervalUs / 1000.0, 0, 'f', 1);

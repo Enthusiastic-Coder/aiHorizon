@@ -22,6 +22,7 @@ class HorizonView : public QQuickFramebufferObject
     Q_PROPERTY(float magneticHeading READ magneticHeading NOTIFY headingChanged FINAL)
     Q_PROPERTY(bool headingAvailable READ headingAvailable NOTIFY headingChanged FINAL)
     Q_PROPERTY(bool headingHeld READ headingHeld NOTIFY headingChanged FINAL)
+    Q_PROPERTY(QString replayTiming READ replayTiming NOTIFY replayTimingChanged FINAL)
     Q_PROPERTY(bool diagnosticsVisible READ diagnosticsVisible WRITE setDiagnosticsVisible
                NOTIFY diagnosticsVisibleChanged FINAL)
 
@@ -39,11 +40,14 @@ public:
     bool headingHeld() const { return _heading.status() == MagneticHeading::Status::Held; }
     bool diagnosticsVisible() const { return _diagnosticsVisible; }
     void setDiagnosticsVisible(bool visible);
+    QString replayTiming() const;
+    Q_INVOKABLE void toggleMotionReplay();
 
 signals:
     void readingsChanged();
     void headingChanged();
     void diagnosticsVisibleChanged();
+    void replayTimingChanged();
 
 protected:
     void keyPressEvent(QKeyEvent* event) override;
@@ -51,8 +55,28 @@ protected:
 private:
     void refresh();
     void updateAttitude();
+    bool acceptAttitudeSample(float x, float y, float z, quint64 timestamp, int rotation);
     void updateHeading();
     void handleSensorTimeout();
+
+#ifdef Q_OS_WIN
+    struct ReplayTiming {
+        qint64 previous = 0;
+        qint64 total = 0;
+        qint64 longest = 0;
+        int count = 0;
+        void record(qint64 timestamp);
+    };
+    void replayStep();
+    void stopMotionReplay();
+
+    QTimer _replayTimer;
+    QMetaObject::Connection _replayFrameConnection;
+    qint64 _replayStart = 0;
+    qint64 _lastTimingReport = 0;
+    ReplayTiming _replaySamples;
+    ReplayTiming _replayFrames;
+#endif
 
     struct ResourcePack {
         QByteArray data;
